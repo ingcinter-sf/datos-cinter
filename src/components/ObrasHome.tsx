@@ -572,7 +572,7 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
             }`}
           >
             <div>📁 calculadora/</div>
-            <div className="pl-4">├── 🌐 portal_metalurgico_offline.html</div>
+            <div className="pl-4">├── 🌐 CALC_perfo_offline.html</div>
             <div className="pl-4">├── 📁 MASA/ <span className="opacity-70">(despiece.csv, logo.png...)</span></div>
             <div className="pl-4">└── 📁 PAE/ <span className="opacity-70">(perforaciones.csv, logo.jpg...)</span></div>
           </div>
