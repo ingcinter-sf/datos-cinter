@@ -145,7 +145,7 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
         distinctParts: item.partsList.size,
         totalMeters: Math.round(item.totalMeters * 100) / 100,
       }))
-      .sort((a, b) => a.thickness - b.thickness);
+      .sort((a, b) => (b.totalMeters - a.totalMeters) || (b.totalHoles - a.totalHoles) || (a.thickness - b.thickness));
   }, [parts]);
 
   const maxThicknessMeters = useMemo(() => {

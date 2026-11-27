@@ -290,7 +290,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
         totalMeters: Math.round(t.totalMeters * 100) / 100,
       }))
       .filter(t => t.totalHoles > 0 || t.partsCount > 0)
-      .sort((a, b) => a.thickness - b.thickness);
+      .sort((a, b) => (b.totalMeters - a.totalMeters) || (b.totalHoles - a.totalHoles) || (a.thickness - b.thickness));
 
     const maxThicknessMeters = Math.max(...thicknessDistribution.map(t => t.totalMeters), 1);
 
