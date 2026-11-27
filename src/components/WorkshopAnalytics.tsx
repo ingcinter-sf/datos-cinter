@@ -105,7 +105,7 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
     return Array.from(map.values()).sort((a, b) => b.totalPartsQty - a.totalPartsQty);
   }, [parts]);
 
-  // 4. DISTRIBUCIÓN DE CARGA POR ESPESORES
+  // 3. DISTRIBUCIÓN DE CARGA POR ESPESORES
   const thicknessDistribution = useMemo(() => {
     const map = new Map<number, {
       thickness: number;
@@ -128,15 +128,27 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
       }
       const entry = map.get(th)!;
       entry.partsCount += part.quantity;
-      entry.totalHoles += part.totalHolesAllPieces;
       entry.partsList.add(part.partId);
 
-      let partMeters = 0;
       part.holes.forEach(h => {
         const hTh = h.thickness || th;
-        partMeters += (h.countPerPiece * part.quantity * hTh) / 1000;
+        const count = h.countPerPiece * part.quantity;
+        const meters = (count * hTh) / 1000;
+
+        if (!map.has(hTh)) {
+          map.set(hTh, {
+            thickness: hTh,
+            partsCount: 0,
+            totalHoles: 0,
+            totalMeters: 0,
+            partsList: new Set([part.partId]),
+          });
+        }
+        const hEntry = map.get(hTh)!;
+        hEntry.totalHoles += count;
+        hEntry.totalMeters += meters;
+        hEntry.partsList.add(part.partId);
       });
-      entry.totalMeters += partMeters;
     });
 
     return Array.from(map.values())
@@ -145,6 +157,7 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
         distinctParts: item.partsList.size,
         totalMeters: Math.round(item.totalMeters * 100) / 100,
       }))
+      .filter(item => item.totalHoles > 0 || item.totalMeters > 0)
       .sort((a, b) => (b.totalMeters - a.totalMeters) || (b.totalHoles - a.totalHoles) || (a.thickness - b.thickness));
   }, [parts]);
 
@@ -329,14 +342,14 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
         </div>
       </div>
 
-      {/* SECCIÓN 4: DISTRIBUCIÓN DE CARGA POR ESPESORES */}
+      {/* SECCIÓN 3: DISTRIBUCIÓN DE CARGA POR ESPESORES */}
       <div className={`p-6 rounded-2xl border shadow-sm ${
         isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800 text-white'
       }`}>
         <div className="mb-5 pb-3 border-b border-slate-200 dark:border-slate-800">
           <h3 className={`text-base font-black flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             <Ruler className={`w-5 h-5 ${isLight ? 'text-blue-600' : 'text-amber-400'}`} />
-            4. Distribución de Carga por Espesores (mm)
+            3. Distribución de Carga por Espesores (mm)
           </h3>
           <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
             Comparativa visual del metraje a mecanizar agrupado por espesor nominal.
@@ -344,7 +357,7 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
         </div>
 
         <div className="space-y-4">
-          {thicknessDistribution.map(item => {
+          {thicknessDistribution.map((item, idx) => {
             const widthPct = Math.round((item.totalMeters / maxThicknessMeters) * 100);
             return (
               <div key={item.thickness} className={`p-4 rounded-xl border ${
@@ -352,6 +365,13 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
               }`}>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-3">
+                    <span className={`text-[11px] font-black font-mono px-2 py-1 rounded-md ${
+                      idx === 0
+                        ? isLight ? 'bg-blue-100 text-blue-800' : 'bg-amber-500/20 text-amber-300'
+                        : isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
+                    }`}>
+                      #{idx + 1}
+                    </span>
                     <div className={`px-3 py-1.5 rounded-lg text-sm font-black font-mono ${
                       isLight ? 'bg-blue-600 text-white shadow-xs' : 'bg-amber-500 text-slate-950'
                     }`}>

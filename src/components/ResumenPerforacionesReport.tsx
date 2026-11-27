@@ -289,7 +289,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
         distinctParts: t.partsList.size,
         totalMeters: Math.round(t.totalMeters * 100) / 100,
       }))
-      .filter(t => t.totalHoles > 0 || t.partsCount > 0)
+      .filter(t => t.totalHoles > 0 || t.totalMeters > 0)
       .sort((a, b) => (b.totalMeters - a.totalMeters) || (b.totalHoles - a.totalHoles) || (a.thickness - b.thickness));
 
     const maxThicknessMeters = Math.max(...thicknessDistribution.map(t => t.totalMeters), 1);
@@ -976,12 +976,17 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                 Distribución de Carga por Espesores (mm)
               </div>
               <div className="space-y-2">
-                {analyticsData.thicknessDistribution.map(item => {
+                {analyticsData.thicknessDistribution.map((item, idx) => {
                   const widthPct = Math.round((item.totalMeters / analyticsData.maxThicknessMeters) * 100);
                   return (
                     <div key={item.thickness} className="p-2.5 rounded-lg border border-slate-300 bg-slate-50">
                       <div className="flex items-center justify-between gap-2 mb-1.5 text-[11px]">
                         <div className="flex items-center gap-2">
+                          <span className={`px-1.5 py-0.5 rounded font-black font-mono text-[10px] ${
+                            idx === 0 ? 'bg-blue-100 text-blue-900' : 'bg-slate-200 text-slate-700'
+                          }`}>
+                            #{idx + 1}
+                          </span>
                           <span className="px-2 py-0.5 rounded bg-blue-700 text-white font-black font-mono text-xs">
                             {item.thickness} mm
                           </span>
