@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   Printer, 
   FileSpreadsheet, 
@@ -9,7 +9,9 @@ import {
   BarChart3,
   Boxes,
   CircleDot,
-  Image as ImageIcon
+  Image as ImageIcon,
+  ChevronDown,
+  RotateCcw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { PartRecord, DiameterSummary } from '../types';
@@ -35,17 +37,80 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
   theme = 'light',
 }) => {
   const [omitCorrederas, setOmitCorrederas] = useState(false);
+  const [excludedThicknesses, setExcludedThicknesses] = useState<string[]>([]);
+  const [showThicknessMenu, setShowThicknessMenu] = useState(false);
   const [includeAnalytics, setIncludeAnalytics] = useState(false);
   const [showObraLogo, setShowObraLogo] = useState(true);
+  const thicknessMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setExcludedThicknesses([]);
+  }, [obraTitle]);
+
+  useEffect(() => {
+    if (!showThicknessMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (thicknessMenuRef.current && !thicknessMenuRef.current.contains(e.target as Node)) {
+        setShowThicknessMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showThicknessMenu]);
 
   const logoSrc = typeof window !== 'undefined' ? (localStorage.getItem('cinter_custom_logo') || defaultLogo) : defaultLogo;
 
   const isLight = theme === 'light';
 
-  // Build Thickness Matrix dynamically based on omitCorrederas toggle
-  const matrixData = useMemo(() => {
-    return buildThicknessMatrix(parts, omitCorrederas);
+  // All thicknesses present in current obra (used for the exclusion selector)
+  const availableThicknesses = useMemo(() => {
+    const baseMatrix = buildThicknessMatrix(parts, omitCorrederas);
+    return baseMatrix.matrixRows.map(r => ({
+      key: r.thickness.toFixed(1),
+      thickness: r.thickness,
+      totalHoles: r.totalHolesInThickness,
+      totalMeters: r.totalMetersInThickness,
+      partsCount: r.participatingParts.length,
+    }));
   }, [parts, omitCorrederas]);
+
+  const toggleExcludedThickness = (key: string) => {
+    setExcludedThicknesses(prev =>
+      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
+    );
+  };
+
+  // Parts filtered by excluded thicknesses
+  const visibleParts = useMemo(() => {
+    if (excludedThicknesses.length === 0) return parts;
+    const excludedSet = new Set(excludedThicknesses);
+    return parts
+      .map(part => {
+        const remainingHoles = part.holes.filter(hole => {
+          const thKey = (hole.thickness || part.thickness || 6.4).toFixed(1);
+          return !excludedSet.has(thKey);
+        });
+        if (remainingHoles.length === part.holes.length) return part;
+        const totalHolesPerPiece = remainingHoles.reduce((s, h) => s + h.countPerPiece, 0);
+        return {
+          ...part,
+          holes: remainingHoles,
+          totalHolesPerPiece,
+          totalHolesAllPieces: totalHolesPerPiece * part.quantity,
+        };
+      })
+      .filter(part => part.holes.length > 0);
+  }, [parts, excludedThicknesses]);
+
+  const displayedPartsCount = useMemo(() => {
+    if (excludedThicknesses.length === 0) return totalPartsCount;
+    return visibleParts.reduce((sum, p) => sum + p.quantity, 0);
+  }, [excludedThicknesses.length, totalPartsCount, visibleParts]);
+
+  // Build Thickness Matrix dynamically based on omitCorrederas and excludedThicknesses
+  const matrixData = useMemo(() => {
+    return buildThicknessMatrix(visibleParts, omitCorrederas);
+  }, [visibleParts, omitCorrederas]);
 
   // Calculate total meters and holes by diameter
   const diameterTotals = useMemo(() => {
@@ -71,7 +136,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
     return totals;
   }, [matrixData]);
 
-  // Count correderas in dataset
+  // Count correderas in dataset (respecting excludedThicknesses)
   const correderasSummary = useMemo(() => {
     const list: {
       partId: string;
@@ -84,7 +149,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
       meters: number;
     }[] = [];
 
-    parts.forEach(part => {
+    visibleParts.forEach(part => {
       part.holes.forEach(hole => {
         if (hole.type === 'corredera' || hole.slot) {
           const totalCount = hole.countPerPiece * part.quantity;
@@ -108,9 +173,9 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
     const totalCorrederasMeters = list.reduce((sum, c) => sum + c.meters, 0);
 
     return { list, totalCorrederasCount, totalCorrederasMeters };
-  }, [parts]);
+  }, [visibleParts]);
 
-  // Analytics summary (Pareto by diameter, profile families, thickness load) respecting omitCorrederas
+  // Analytics summary (Pareto by diameter, profile families, thickness load) respecting omitCorrederas & excludedThicknesses
   const analyticsData = useMemo(() => {
     const diameterMap = new Map<number, { holes: number; meters: number }>();
     const profileMap = new Map<string, {
@@ -130,7 +195,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
 
     let totalFilteredHoles = 0;
 
-    parts.forEach(part => {
+    visibleParts.forEach(part => {
       const rawProfile = part.profile.trim().toUpperCase();
       let group = 'PLACA / OTRO';
       if (rawProfile.startsWith('W ')) group = 'PERFIL W';
@@ -230,7 +295,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
     const maxThicknessMeters = Math.max(...thicknessDistribution.map(t => t.totalMeters), 1);
 
     return { paretoData, profileRanking, thicknessDistribution, maxThicknessMeters };
-  }, [parts, omitCorrederas]);
+  }, [visibleParts, omitCorrederas]);
 
   const handlePrint = () => {
     window.print();
@@ -375,6 +440,116 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
             </span>
           </label>
 
+          {/* Dropdown Omitir Espesores */}
+          {availableThicknesses.length > 0 && (
+            <div className="relative" ref={thicknessMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowThicknessMenu(prev => !prev)}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                  excludedThicknesses.length > 0
+                    ? isLight
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
+                      : 'bg-amber-500/15 border-amber-500/50 text-amber-200'
+                    : isLight
+                    ? 'bg-slate-50 border-slate-300 hover:border-blue-400 text-slate-700'
+                    : 'bg-slate-950 border-slate-800 hover:border-amber-500/40 text-slate-200'
+                }`}
+              >
+                <EyeOff className={`w-3.5 h-3.5 ${
+                  excludedThicknesses.length > 0
+                    ? isLight ? 'text-amber-600' : 'text-amber-400'
+                    : isLight ? 'text-slate-500' : 'text-slate-400'
+                }`} />
+                <span>Omitir espesores</span>
+                {excludedThicknesses.length > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                    isLight ? 'bg-amber-200 text-amber-900' : 'bg-amber-950 text-amber-300'
+                  }`}>
+                    {excludedThicknesses.length} oculto{excludedThicknesses.length === 1 ? '' : 's'}
+                  </span>
+                )}
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showThicknessMenu ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showThicknessMenu && (
+                <div className={`absolute z-30 left-0 mt-1.5 w-72 rounded-xl border shadow-xl p-2.5 space-y-2 backdrop-blur-md ${
+                  isLight
+                    ? 'bg-white/98 border-slate-300 text-slate-800 shadow-slate-300/50'
+                    : 'bg-slate-900/98 border-slate-700 text-slate-100 shadow-black/80'
+                }`}>
+                  <div className={`flex items-center justify-between gap-2 pb-2 border-b text-[11px] ${
+                    isLight ? 'border-slate-200' : 'border-slate-800'
+                  }`}>
+                    <span className={isLight ? 'text-slate-600 font-semibold' : 'text-slate-400 font-semibold'}>
+                      Tildá los espesores a ocultar:
+                    </span>
+                    {excludedThicknesses.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setExcludedThicknesses([])}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                          isLight
+                            ? 'hover:bg-blue-50 text-blue-700'
+                            : 'hover:bg-slate-800 text-amber-300'
+                        }`}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Ver todos
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto space-y-0.5 pr-1">
+                    {availableThicknesses.map(item => {
+                      const isExcluded = excludedThicknesses.includes(item.key);
+                      return (
+                        <label
+                          key={item.key}
+                          className={`flex items-center justify-between px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors select-none ${
+                            isExcluded
+                              ? isLight
+                                ? 'bg-amber-50 hover:bg-amber-100/80 text-amber-950'
+                                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'
+                              : isLight
+                              ? 'hover:bg-slate-100 text-slate-700'
+                              : 'hover:bg-slate-800/70 text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isExcluded}
+                              onChange={() => toggleExcludedThickness(item.key)}
+                              className={`w-3.5 h-3.5 rounded cursor-pointer ${
+                                isLight ? 'accent-amber-600' : 'accent-amber-400'
+                              }`}
+                            />
+                            <span className={`font-mono font-bold ${isExcluded ? 'line-through opacity-75' : ''}`}>
+                              {item.key} mm
+                            </span>
+                            {isExcluded && (
+                              <span className={`text-[10px] font-sans font-semibold px-1.5 py-0.2 rounded ${
+                                isLight ? 'bg-amber-200/80 text-amber-900' : 'bg-amber-950 text-amber-300'
+                              }`}>
+                                Oculto
+                              </span>
+                            )}
+                          </div>
+                          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
+                            isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-slate-800 text-slate-300'
+                          }`}>
+                            {item.totalHoles.toLocaleString()} ag.
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Checkbox Incluir Análisis de Datos en PDF */}
           <label className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
             includeAnalytics
@@ -505,8 +680,15 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
             {/* Metadata Badge Box */}
             <div className="text-right text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-0.5 print:bg-transparent print:border-none print:p-0">
               <div><strong>Fecha:</strong> {currentDate}</div>
-              <div><strong>Piezas:</strong> {totalPartsCount.toLocaleString()} u. · <strong>Total:</strong> {matrixData.grandTotalHoles.toLocaleString()} ag. · <strong>{matrixData.grandTotalMeters.toFixed(2)} m</strong></div>
-              <div><strong>Condición:</strong> {omitCorrederas ? 'Correderas Omitidas' : 'Pasantes + Correderas'}</div>
+              <div><strong>Piezas:</strong> {displayedPartsCount.toLocaleString()} u. · <strong>Total:</strong> {matrixData.grandTotalHoles.toLocaleString()} ag. · <strong>{matrixData.grandTotalMeters.toFixed(2)} m</strong></div>
+              <div>
+                <strong>Condición:</strong> {omitCorrederas ? 'Correderas Omitidas' : 'Pasantes + Correderas'}
+                {excludedThicknesses.length > 0 && (
+                  <span className="text-amber-800 font-semibold">
+                    {' '}· Sin espesores: {excludedThicknesses.slice().sort((a, b) => parseFloat(a) - parseFloat(b)).map(t => `${t}mm`).join(', ')}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Optional Obra Client Logo */}
@@ -555,42 +737,52 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-mono text-xs">
-                {matrixData.matrixRows.map((row, idx) => (
-                  <tr key={row.thickness} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}>
-                    {/* Espesor Label */}
-                    <td className="p-2 font-bold text-slate-900 border-r border-slate-300 bg-slate-100/70 font-sans">
-                      <span className="font-mono text-xs font-black text-blue-900">{row.thickness.toFixed(1)}</span> mm
-                      <span className="text-[10px] text-slate-500 block font-normal font-sans">
-                        ({row.participatingParts.length} marcas)
-                      </span>
-                    </td>
-
-                    {/* Holes count per diameter */}
-                    {matrixData.uniqueDiameters.map(d => {
-                      const count = row.holesByDiameter[d] || 0;
-                      return (
-                        <td
-                          key={d}
-                          className={`p-2 text-center border-r border-slate-200 ${
-                            count > 0 ? 'font-bold text-slate-950' : 'text-slate-300'
-                          }`}
-                        >
-                          {count > 0 ? count.toLocaleString() : '-'}
-                        </td>
-                      );
-                    })}
-
-                    {/* Row Total Holes */}
-                    <td className="p-2 text-right font-bold text-slate-900 border-r border-slate-300 bg-slate-100/60">
-                      {row.totalHolesInThickness.toLocaleString()}
-                    </td>
-
-                    {/* Row Total Meters */}
-                    <td className="p-2 text-right font-black text-blue-800 bg-blue-50/60">
-                      {row.totalMetersInThickness.toFixed(2)} m
+                {matrixData.matrixRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={matrixData.uniqueDiameters.length + 3} className="p-6 text-center font-sans text-slate-500 italic">
+                      {excludedThicknesses.length > 0
+                        ? 'Todos los espesores fueron ocultados. Usá "Omitir espesores → Ver todos" para volver a mostrarlos.'
+                        : 'No hay perforaciones para mostrar con la configuración actual.'}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  matrixData.matrixRows.map((row, idx) => (
+                    <tr key={row.thickness} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}>
+                      {/* Espesor Label */}
+                      <td className="p-2 font-bold text-slate-900 border-r border-slate-300 bg-slate-100/70 font-sans">
+                        <span className="font-mono text-xs font-black text-blue-900">{row.thickness.toFixed(1)}</span> mm
+                        <span className="text-[10px] text-slate-500 block font-normal font-sans">
+                          ({row.participatingParts.length} marcas)
+                        </span>
+                      </td>
+
+                      {/* Holes count per diameter */}
+                      {matrixData.uniqueDiameters.map(d => {
+                        const count = row.holesByDiameter[d] || 0;
+                        return (
+                          <td
+                            key={d}
+                            className={`p-2 text-center border-r border-slate-200 ${
+                              count > 0 ? 'font-bold text-slate-950' : 'text-slate-300'
+                            }`}
+                          >
+                            {count > 0 ? count.toLocaleString() : '-'}
+                          </td>
+                        );
+                      })}
+
+                      {/* Row Total Holes */}
+                      <td className="p-2 text-right font-bold text-slate-900 border-r border-slate-300 bg-slate-100/60">
+                        {row.totalHolesInThickness.toLocaleString()}
+                      </td>
+
+                      {/* Row Total Meters */}
+                      <td className="p-2 text-right font-black text-blue-800 bg-blue-50/60">
+                        {row.totalMetersInThickness.toFixed(2)} m
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
 
               {/* FOOTER TOTALS */}

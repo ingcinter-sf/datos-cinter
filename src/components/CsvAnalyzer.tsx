@@ -25,7 +25,8 @@ import {
   FolderPlus,
   BookOpen,
   X,
-  ChevronUp
+  ChevronUp,
+  ArrowLeftRight
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { GerdauCatalogModal } from './GerdauCatalogModal';
@@ -66,6 +67,7 @@ interface MultiSelectFilterProps {
   isLight: boolean;
   searchable?: boolean;
   unit?: string;
+  alignRight?: boolean;
 }
 
 const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
@@ -75,7 +77,8 @@ const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
   onChange,
   isLight,
   searchable = false,
-  unit = 'pzas'
+  unit = 'pzas',
+  alignRight = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -184,7 +187,7 @@ const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
 
       {/* Dropdown Popover */}
       {isOpen && (
-        <div className={`absolute z-30 left-0 mt-1 w-72 sm:w-80 rounded-xl border shadow-xl p-2.5 space-y-2 backdrop-blur-md animate-in fade-in-50 duration-100 ${
+        <div className={`absolute z-30 ${alignRight ? 'lg:right-0 left-0 lg:left-auto' : 'left-0'} mt-1 w-72 sm:w-80 rounded-xl border shadow-xl p-2.5 space-y-2 backdrop-blur-md animate-in fade-in-50 duration-100 ${
           isLight
             ? 'bg-white/98 border-slate-300 text-slate-800 shadow-slate-300/50'
             : 'bg-slate-900/98 border-slate-700 text-slate-100 shadow-black/80'
@@ -330,12 +333,13 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
   }, [parts.length]);
 
   // New features requested by user:
-  const [omitNoHoles, setOmitNoHoles] = useState(false); // "omitir piezas sin perforacion"
+  const [omitNoHoles, setOmitNoHoles] = useState(true); // "omitir piezas sin perforacion" checked by default
   const [omitCorrederas, setOmitCorrederas] = useState(false); // "a los agujeros colisos los llamaremos correderas y agregamos un casillero para omitir tambien"
   const [searchTerm, setSearchTerm] = useState('');
   // Multi-select checkbox filter states (null = all selected)
   const [selectedPieceTypes, setSelectedPieceTypes] = useState<string[] | null>(null);
   const [selectedProfiles, setSelectedProfiles] = useState<string[] | null>(null);
+  const [selectedThicknesses, setSelectedThicknesses] = useState<string[] | null>(null);
   const [selectedDiameters, setSelectedDiameters] = useState<string[] | null>(null);
 
   // Sorting
@@ -346,13 +350,14 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(50);
 
-  // Reset all filters to show everything (default view when adding/loading a file)
+  // Reset filters to default view (keeping omitNoHoles checked by default)
   const resetAllFilters = () => {
-    setOmitNoHoles(false);
+    setOmitNoHoles(true);
     setOmitCorrederas(false);
     setSearchTerm('');
     setSelectedPieceTypes(null);
     setSelectedProfiles(null);
+    setSelectedThicknesses(null);
     setSelectedDiameters(null);
     setSortField('partId');
     setSortDirection('asc');
@@ -685,6 +690,41 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
     );
   };
 
+  // Toggle hole between Corredera and Pasante común (fixes Tekla false correderas like H61020, A60042, A60043, A60100)
+  const handleToggleHoleCorredera = (partId: string, holeId: string) => {
+    setParts(prev =>
+      prev.map(p => {
+        if (p.partId === partId) {
+          const updatedHoles = p.holes.map(h => {
+            if (h.id !== holeId) return h;
+            const isCurrentlyCorredera = h.type === 'corredera' || Boolean(h.slot);
+            if (isCurrentlyCorredera) {
+              return {
+                ...h,
+                type: 'pasante' as const,
+                originalSlot: h.slot || h.originalSlot,
+                slot: undefined,
+              };
+            }
+            if (h.originalSlot) {
+              return {
+                ...h,
+                type: 'corredera' as const,
+                slot: h.originalSlot,
+              };
+            }
+            return h;
+          });
+          return {
+            ...p,
+            holes: updatedHoles,
+          };
+        }
+        return p;
+      })
+    );
+  };
+
   // Delete piece (inline confirmed)
   const handleDeletePart = (partId: string) => {
     setParts(prev => prev.filter(p => p.partId !== partId));
@@ -823,6 +863,42 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
     }, 0);
   }, [parts]);
 
+  // Helper to collect normalized thickness keys (in mm, 1 decimal) present on a part
+  const getPartThicknessKeys = (part: PartRecord): string[] => {
+    const values = new Set<number>();
+    if (part.isDualThickness && (part.webThickness || part.flangeThickness)) {
+      if (part.webThickness && part.webThickness > 0) values.add(part.webThickness);
+      if (part.flangeThickness && part.flangeThickness > 0) values.add(part.flangeThickness);
+    } else if (part.thickness > 0) {
+      values.add(part.thickness);
+    }
+    part.holes.forEach(h => {
+      if (h.thickness && h.thickness > 0) values.add(h.thickness);
+    });
+    if (values.size === 0 && part.thickness > 0) {
+      values.add(part.thickness);
+    }
+    return Array.from(values).map(v => v.toFixed(1));
+  };
+
+  // Thicknesses list with piece counts
+  const thicknessOptions = useMemo(() => {
+    const counts: Record<string, number> = {};
+    parts.forEach(p => {
+      const keys = getPartThicknessKeys(p);
+      keys.forEach(tKey => {
+        counts[tKey] = (counts[tKey] || 0) + 1;
+      });
+    });
+    return Object.keys(counts)
+      .sort((a, b) => parseFloat(a) - parseFloat(b))
+      .map(tKey => ({
+        id: tKey,
+        label: `${tKey} mm`,
+        count: counts[tKey],
+      }));
+  }, [parts]);
+
   // Diameters list with holes production counts
   const diameterOptions = useMemo(() => {
     const list: { id: string; label: string; count: number }[] = [];
@@ -843,17 +919,17 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
     return list;
   }, [diameterSummary, countCorrederas]);
 
-  // Is any filter currently applied?
+  // Is any additional filter currently applied?
   const isAnyFilterActive = useMemo(() => {
     return (
-      omitNoHoles ||
       omitCorrederas ||
       searchTerm.trim().length > 0 ||
       selectedPieceTypes !== null ||
       selectedProfiles !== null ||
+      selectedThicknesses !== null ||
       selectedDiameters !== null
     );
-  }, [omitNoHoles, omitCorrederas, searchTerm, selectedPieceTypes, selectedProfiles, selectedDiameters]);
+  }, [omitCorrederas, searchTerm, selectedPieceTypes, selectedProfiles, selectedThicknesses, selectedDiameters]);
 
   // Filter & Search Logic
   const filteredParts = useMemo(() => {
@@ -894,7 +970,13 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
           if (!selectedProfiles.includes(part.profile)) return false;
         }
 
-        // 5. Diameter filter (checkboxes)
+        // 5. Thickness filter (checkboxes)
+        if (selectedThicknesses !== null) {
+          const partThicknessKeys = getPartThicknessKeys(part);
+          if (!partThicknessKeys.some(tKey => selectedThicknesses.includes(tKey))) return false;
+        }
+
+        // 6. Diameter filter (checkboxes)
         if (selectedDiameters !== null) {
           if (part.holes.length === 0) return false;
           const hasMatchingHole = part.holes.some(h => {
@@ -909,7 +991,7 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
 
         return true;
       });
-  }, [parts, omitNoHoles, omitCorrederas, searchTerm, selectedPieceTypes, selectedProfiles, selectedDiameters]);
+  }, [parts, omitNoHoles, omitCorrederas, searchTerm, selectedPieceTypes, selectedProfiles, selectedThicknesses, selectedDiameters]);
 
   // Sorted parts
   const sortedParts = useMemo(() => {
@@ -1391,7 +1473,7 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           {/* 1. Free Search */}
           <div>
             <label className={`block font-semibold mb-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>Buscar por Pieza o Perfil:</label>
@@ -1441,7 +1523,20 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
             unit="pzas"
           />
 
-          {/* 4. Filter by Diameter (Multi-select Checkboxes) */}
+          {/* 4. Filter by Thickness (Multi-select Checkboxes) */}
+          <MultiSelectFilter
+            label="Espesor (mm)"
+            options={thicknessOptions}
+            selected={selectedThicknesses}
+            onChange={val => {
+              setSelectedThicknesses(val);
+              setCurrentPage(1);
+            }}
+            isLight={isLight}
+            unit="pzas"
+          />
+
+          {/* 5. Filter by Diameter (Multi-select Checkboxes) */}
           <MultiSelectFilter
             label="Diámetro de Broca / Punzón"
             options={diameterOptions}
@@ -1452,6 +1547,7 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
             }}
             isLight={isLight}
             unit="ag."
+            alignRight={true}
           />
         </div>
       </div>
@@ -1837,6 +1933,38 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
                                 )}
                               </span>
 
+                              {(hole.type === 'corredera' || Boolean(hole.slot)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleHoleCorredera(part.partId, hole.id)}
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-sans font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+                                    isLight
+                                      ? 'bg-white hover:bg-purple-50 text-purple-700 border-purple-200'
+                                      : 'bg-slate-900 hover:bg-purple-950/60 text-purple-300 border-purple-700/50'
+                                  }`}
+                                  title="Si en el plano es perforación común y no corredera, hacé clic para pasarla a común"
+                                >
+                                  <ArrowLeftRight className="w-2.5 h-2.5" />
+                                  <span>Pasar a común</span>
+                                </button>
+                              )}
+
+                              {!hole.slot && hole.type !== 'corredera' && hole.originalSlot && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleHoleCorredera(part.partId, hole.id)}
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-sans font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+                                    isLight
+                                      ? 'bg-slate-100 hover:bg-purple-50 text-slate-600 hover:text-purple-700 border-slate-300'
+                                      : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-purple-300 border-slate-700'
+                                  }`}
+                                  title={`Convertido desde Corredera (${hole.originalSlot}). Clic para volver a corredera`}
+                                >
+                                  <ArrowLeftRight className="w-2.5 h-2.5" />
+                                  <span>Común (volver a corredera)</span>
+                                </button>
+                              )}
+
                               <span className={isLight ? 'text-slate-700' : 'text-slate-300'}>
                                 <input
                                   type="number"
@@ -1852,15 +1980,13 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
                             </div>
 
                             <div className="flex items-center gap-2">
-                              {part.holes.length > 1 && (
-                                <button
-                                  onClick={() => handleDeleteHole(part.partId, hole.id)}
-                                  className="text-slate-600 hover:text-red-400 p-0.5 cursor-pointer"
-                                  title="Eliminar diámetro"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              )}
+                              <button
+                                onClick={() => handleDeleteHole(part.partId, hole.id)}
+                                className="text-slate-500 hover:text-red-500 p-0.5 cursor-pointer"
+                                title="Eliminar diámetro"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
                             </div>
                           </div>
                         ))}

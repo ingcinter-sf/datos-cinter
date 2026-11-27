@@ -513,9 +513,9 @@ export function parseDiameterAndSlot(rawDiam: string): {
   if (!rawDiam) return { diameter: 0, type: 'pasante' };
   const trimmed = String(rawDiam).trim();
 
-  // 1. Parentheses notation: e.g. "14.0(14.0x30.0)" or "17.5(40.0x17.5)"
-  const slotParenMatch = trimmed.match(/\(([^)]+)\)/);
-  if (slotParenMatch) {
+  // 1. Parentheses notation: e.g. "14.0(14.0x30.0)", "17.5(40.0x17.5)", or Tekla-truncated "21.0(21.0x10***"
+  const slotParenMatch = trimmed.match(/\(([^)]+)\)?/);
+  if (slotParenMatch && slotParenMatch.index !== undefined) {
     const slotText = slotParenMatch[1].trim();
     const prefixText = trimmed.slice(0, slotParenMatch.index).trim();
     let diam = parseFlexibleNumber(prefixText);

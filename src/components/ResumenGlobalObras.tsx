@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   Printer,
@@ -9,7 +9,9 @@ import {
   Layers,
   EyeOff,
   CheckCircle2,
-  Clock
+  Clock,
+  ChevronDown,
+  RotateCcw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { ObraProject } from '../types';
@@ -40,6 +42,20 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
   const isLight = theme === 'light';
   const [statusFilter, setStatusFilter] = useState<'all' | 'en_curso' | 'terminada'>('all');
   const [omitCorrederas, setOmitCorrederas] = useState(false);
+  const [excludedThicknesses, setExcludedThicknesses] = useState<string[]>([]);
+  const [showThicknessMenu, setShowThicknessMenu] = useState(false);
+  const thicknessMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showThicknessMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (thicknessMenuRef.current && !thicknessMenuRef.current.contains(e.target as Node)) {
+        setShowThicknessMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showThicknessMenu]);
 
   const logoSrc =
     typeof window !== 'undefined'
@@ -66,7 +82,36 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
   }, [obras, statusFilter]);
 
+  const availableThicknesses = useMemo(() => {
+    const map = new Map<string, { key: string; thickness: number; totalHoles: number }>();
+    for (const obra of filteredObras) {
+      for (const part of obra.parts) {
+        for (const hole of part.holes) {
+          if (omitCorrederas && (hole.type === 'corredera' || hole.slot)) continue;
+          const count = hole.countPerPiece * part.quantity;
+          if (count <= 0) continue;
+          const th = hole.thickness || part.thickness || 6.4;
+          const key = th.toFixed(1);
+          const existing = map.get(key);
+          if (existing) {
+            existing.totalHoles += count;
+          } else {
+            map.set(key, { key, thickness: th, totalHoles: count });
+          }
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.thickness - b.thickness);
+  }, [filteredObras, omitCorrederas]);
+
+  const toggleExcludedThickness = (key: string) => {
+    setExcludedThicknesses((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
   const summary = useMemo(() => {
+    const excludedSet = new Set(excludedThicknesses);
     const globalDiameters = new Map<number, number>();
     const globalThicknesses = new Map<number, number>();
     let grandTotalHoles = 0;
@@ -85,7 +130,9 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
           const count = hole.countPerPiece * part.quantity;
           if (count <= 0) continue;
 
-          const th = hole.thickness || part.thickness;
+          const th = hole.thickness || part.thickness || 6.4;
+          if (excludedSet.has(th.toFixed(1))) continue;
+
           const meters = (count * th) / 1000;
 
           obraHoles += count;
@@ -148,7 +195,7 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
       globalTopDiameter,
       globalTopThickness,
     };
-  }, [filteredObras, omitCorrederas]);
+  }, [filteredObras, omitCorrederas, excludedThicknesses]);
 
   const handlePrint = () => {
     window.print();
@@ -302,6 +349,129 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
               Omitir correderas
             </span>
           </label>
+
+          {availableThicknesses.length > 0 && (
+            <div className="relative" ref={thicknessMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowThicknessMenu((prev) => !prev)}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                  excludedThicknesses.length > 0
+                    ? isLight
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
+                      : 'bg-amber-500/15 border-amber-500/50 text-amber-200'
+                    : isLight
+                    ? 'bg-slate-50 border-slate-300 hover:border-blue-400 text-slate-700'
+                    : 'bg-slate-950 border-slate-800 hover:border-amber-500/40 text-slate-200'
+                }`}
+              >
+                <EyeOff
+                  className={`w-3.5 h-3.5 ${
+                    excludedThicknesses.length > 0
+                      ? isLight
+                        ? 'text-amber-600'
+                        : 'text-amber-400'
+                      : isLight
+                      ? 'text-slate-500'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <span>Omitir espesores</span>
+                {excludedThicknesses.length > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                      isLight ? 'bg-amber-200 text-amber-900' : 'bg-amber-950 text-amber-300'
+                    }`}
+                  >
+                    {excludedThicknesses.length} oculto{excludedThicknesses.length === 1 ? '' : 's'}
+                  </span>
+                )}
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showThicknessMenu ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showThicknessMenu && (
+                <div
+                  className={`absolute z-30 left-0 mt-1.5 w-72 rounded-xl border shadow-xl p-2.5 space-y-2 backdrop-blur-md ${
+                    isLight
+                      ? 'bg-white/98 border-slate-300 text-slate-800 shadow-slate-300/50'
+                      : 'bg-slate-900/98 border-slate-700 text-slate-100 shadow-black/80'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between gap-2 pb-2 border-b text-[11px] ${
+                      isLight ? 'border-slate-200' : 'border-slate-800'
+                    }`}
+                  >
+                    <span className={isLight ? 'text-slate-600 font-semibold' : 'text-slate-400 font-semibold'}>
+                      Tildá los espesores a ocultar:
+                    </span>
+                    {excludedThicknesses.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setExcludedThicknesses([])}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                          isLight ? 'hover:bg-blue-50 text-blue-700' : 'hover:bg-slate-800 text-amber-300'
+                        }`}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Ver todos
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto space-y-0.5 pr-1">
+                    {availableThicknesses.map((item) => {
+                      const isExcluded = excludedThicknesses.includes(item.key);
+                      return (
+                        <label
+                          key={item.key}
+                          className={`flex items-center justify-between px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors select-none ${
+                            isExcluded
+                              ? isLight
+                                ? 'bg-amber-50 hover:bg-amber-100/80 text-amber-950'
+                                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200'
+                              : isLight
+                              ? 'hover:bg-slate-100 text-slate-700'
+                              : 'hover:bg-slate-800/70 text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isExcluded}
+                              onChange={() => toggleExcludedThickness(item.key)}
+                              className={`w-3.5 h-3.5 rounded cursor-pointer ${
+                                isLight ? 'accent-amber-600' : 'accent-amber-400'
+                              }`}
+                            />
+                            <span className={`font-mono font-bold ${isExcluded ? 'line-through opacity-75' : ''}`}>
+                              {item.key} mm
+                            </span>
+                            {isExcluded && (
+                              <span
+                                className={`text-[10px] font-sans font-semibold px-1.5 py-0.2 rounded ${
+                                  isLight ? 'bg-amber-200/80 text-amber-900' : 'bg-amber-950 text-amber-300'
+                                }`}
+                              >
+                                Oculto
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
+                              isLight ? 'bg-slate-200/80 text-slate-700' : 'bg-slate-800 text-slate-300'
+                            }`}
+                          >
+                            {item.totalHoles.toLocaleString()} ag.
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -357,6 +527,11 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
             </div>
             <div>
               <strong>Condición:</strong> {omitCorrederas ? 'Correderas Omitidas' : 'Pasantes + Correderas'}
+              {excludedThicknesses.length > 0 && (
+                <span className="text-amber-800 font-semibold">
+                  {' '}· Sin espesores: {excludedThicknesses.slice().sort((a, b) => parseFloat(a) - parseFloat(b)).map((t) => `${t}mm`).join(', ')}
+                </span>
+              )}
             </div>
           </div>
         </div>

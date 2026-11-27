@@ -300,12 +300,41 @@ export default function App() {
 
       if (existingIndex !== -1) {
         const existing = nextObras[existingIndex];
+        // Preserve manual "Pasar a común" overrides (where originalSlot was saved) across folder re-syncs
+        const pasanteOverrides = new Set<string>();
+        for (const p of existing.parts || []) {
+          for (const h of p.holes || []) {
+            if (!h.slot && h.type !== 'corredera' && h.originalSlot) {
+              pasanteOverrides.add(`${p.partId.toUpperCase()}__${h.diameter.toFixed(1)}__${h.originalSlot}`);
+            }
+          }
+        }
+        const syncedParts = pasanteOverrides.size > 0
+          ? item.parts.map(p => ({
+              ...p,
+              holes: p.holes.map(h => {
+                if ((h.type === 'corredera' || h.slot) && h.slot) {
+                  const overrideKey = `${p.partId.toUpperCase()}__${h.diameter.toFixed(1)}__${h.slot}`;
+                  if (pasanteOverrides.has(overrideKey)) {
+                    return {
+                      ...h,
+                      type: 'pasante' as const,
+                      originalSlot: h.slot,
+                      slot: undefined,
+                    };
+                  }
+                }
+                return h;
+              }),
+            }))
+          : item.parts;
+
         nextObras[existingIndex] = {
           ...existing,
           folderName: item.folderName,
           logoDataUrl: item.logoDataUrl !== undefined ? item.logoDataUrl : existing.logoDataUrl,
           status: existing.status || 'en_curso',
-          parts: item.parts,
+          parts: syncedParts,
           headerMetadata: item.headerMetadata,
           rawCsvText: item.rawCsvText,
           loadedFiles: item.loadedFiles,

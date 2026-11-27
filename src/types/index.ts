@@ -4,6 +4,7 @@ export interface HoleDetail {
   countPerPiece: number; // e.g. 2, 4, 9, 18
   type?: 'pasante' | 'corredera' | 'roscado' | 'avellanado';
   slot?: string; // e.g. "14.0x30.0" or "40.0x17.5"
+  originalSlot?: string; // Preserves Tekla slot string if user toggled a mislabeled corredera back to pasante
   location?: string;
   thickness?: number; // thickness in mm of the host part
 }
