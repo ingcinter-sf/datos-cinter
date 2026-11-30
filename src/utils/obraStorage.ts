@@ -1,5 +1,5 @@
 import { ObraProject, PartRecord } from '../types';
-import { isIgnoredDiameter } from './csvParser';
+import { isIgnoredDiameter, shouldTreatCorrederaAsStandard } from './csvParser';
 
 const DB_NAME = 'CinterPortalOfflineDB';
 const DB_VERSION = 1;
@@ -87,12 +87,35 @@ function sanitizeLoadedObras(obras: ObraProject[]): ObraProject[] {
   return obras.map(obra => ({
     ...obra,
     parts: (obra.parts || []).map(part => {
-      const filteredHoles = (part.holes || []).filter(h => !isIgnoredDiameter(h.diameter));
-      if (filteredHoles.length === (part.holes || []).length) return part;
-      const totalHolesPerPiece = filteredHoles.reduce((sum, h) => sum + h.countPerPiece, 0);
+      const forceStandard = shouldTreatCorrederaAsStandard(part.partId, part.profile);
+      let changed = false;
+
+      const sanitizedHoles = (part.holes || [])
+        .filter(h => {
+          if (isIgnoredDiameter(h.diameter)) {
+            changed = true;
+            return false;
+          }
+          return true;
+        })
+        .map(h => {
+          if (forceStandard && (h.type === 'corredera' || h.slot || h.originalSlot)) {
+            changed = true;
+            const { originalSlot: _orig, ...rest } = h;
+            return {
+              ...rest,
+              type: 'pasante' as const,
+              slot: undefined,
+            };
+          }
+          return h;
+        });
+
+      if (!changed) return part;
+      const totalHolesPerPiece = sanitizedHoles.reduce((sum, h) => sum + h.countPerPiece, 0);
       return {
         ...part,
-        holes: filteredHoles,
+        holes: sanitizedHoles,
         totalHolesPerPiece,
         totalHolesAllPieces: totalHolesPerPiece * part.quantity,
       };

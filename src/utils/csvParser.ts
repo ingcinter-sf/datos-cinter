@@ -499,6 +499,20 @@ export function isIgnoredDiameter(diameter: number): boolean {
 }
 
 /**
+ * Tekla Structures "Bulones por Parte" often exports a slotted notation like "14.0(14.0x26.0)"
+ * on both bolted members even though the slot is only in the connecting plate/clip.
+ * Profiles like H/HI/W/HE beams and CC/ZZ purlins (or H-series part marks) carry standard
+ * round holes instead of correderas, so they are automatically processed as standard 'pasante' holes.
+ */
+export function shouldTreatCorrederaAsStandard(partId: string, profile: string): boolean {
+  const pId = (partId || '').trim().toUpperCase();
+  const prof = (profile || '').trim().toUpperCase();
+  if (/^H\d/.test(pId)) return true;
+  if (/^(?:CC|ZZ|HI|HF|HW|HE[ABM]?|H|W)\s*\d/.test(prof)) return true;
+  return false;
+}
+
+/**
  * Parses hole diameter and slot (corredera) notation from the Diameter column.
  * Supports:
  * - "17.5" -> diameter 17.5, pasante
@@ -800,12 +814,18 @@ export function parseMetallurgyCsv(
         }
       }
 
+      const forceStandardHole =
+        holeType === 'corredera' &&
+        shouldTreatCorrederaAsStandard(currentPartRecord.partId, currentPartRecord.profile);
+      const effectiveHoleType: 'pasante' | 'corredera' = forceStandardHole ? 'pasante' : holeType;
+      const effectiveSlot: string | undefined = forceStandardHole ? undefined : slot;
+
       currentPartRecord.holes.push({
-        id: `h-${numDiam}-${slot || 'std'}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `h-${numDiam}-${effectiveSlot || 'std'}-${Math.random().toString(36).slice(2, 6)}`,
         diameter: numDiam,
         countPerPiece: numHoles,
-        type: holeType,
-        slot: slot,
+        type: effectiveHoleType,
+        slot: effectiveSlot,
         location,
         thickness: holeThickness,
       });
