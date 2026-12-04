@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, 
   Search, 
@@ -10,8 +10,10 @@ import {
   SlidersHorizontal,
   ExternalLink,
   ShieldCheck,
-  Scale
+  Scale,
+  FileSpreadsheet
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { 
   GERDAU_W_CATALOG, 
   GERDAU_EUROPEAN_SUBSTITUTIONS, 
@@ -39,22 +41,34 @@ export const GerdauCatalogModal: React.FC<GerdauCatalogModalProps> = ({
   const [selectedEuroType, setSelectedEuroType] = useState<'ALL' | 'IPN' | 'IPE' | 'HEA' | 'HEB'>('ALL');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  if (!isOpen) return null;
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
-  // Series buttons
-  const seriesOptions: Array<{ id: number | 'all' | 'HP'; label: string }> = [
-    { id: 'all', label: 'Todos (83)' },
-    { id: 150, label: 'W 150 (6)' },
-    { id: 200, label: 'W 200 (14)' },
-    { id: 250, label: 'W 250 (17)' },
-    { id: 310, label: 'W 310 (23)' },
-    { id: 360, label: 'W 360 (12)' },
-    { id: 410, label: 'W 410 (7)' },
-    { id: 460, label: 'W 460 (8)' },
-    { id: 530, label: 'W 530 (10)' },
-    { id: 610, label: 'W 610 (11)' },
-    { id: 'HP', label: 'Pilotes HP (8)' }
-  ];
+  // Series buttons with exact dynamic counts
+  const seriesOptions = useMemo(() => {
+    const countSeries = (s: number) => GERDAU_W_CATALOG.filter(p => p.nominalSeries === s).length;
+    const countHp = GERDAU_W_CATALOG.filter(p => p.type === 'HP').length;
+    return [
+      { id: 'all' as const, label: `Todos (${GERDAU_W_CATALOG.length})` },
+      { id: 150, label: `W 150 (${countSeries(150)})` },
+      { id: 200, label: `W 200 (${countSeries(200)})` },
+      { id: 250, label: `W 250 (${countSeries(250)})` },
+      { id: 310, label: `W 310 (${countSeries(310)})` },
+      { id: 360, label: `W 360 (${countSeries(360)})` },
+      { id: 410, label: `W 410 (${countSeries(410)})` },
+      { id: 460, label: `W 460 (${countSeries(460)})` },
+      { id: 530, label: `W 530 (${countSeries(530)})` },
+      { id: 610, label: `W 610 (${countSeries(610)})` },
+      { id: 'HP' as const, label: `Pilotes HP (${countHp})` }
+    ];
+  }, []);
 
   // Filtered profiles
   const filteredProfiles = useMemo(() => {
@@ -87,15 +101,56 @@ export const GerdauCatalogModal: React.FC<GerdauCatalogModalProps> = ({
     });
   }, [selectedEuroType, searchQuery]);
 
+  if (!isOpen) return null;
+
+  const isLocalFile = typeof window !== 'undefined' && window.location.protocol === 'file:';
+
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1500);
   };
 
+  const handleExportCatalogExcel = () => {
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.json_to_sheet(
+      GERDAU_W_CATALOG.map(p => ({
+        'Designación': p.designation,
+        'Serie': p.type === 'HP' ? 'HP' : `W ${p.nominalSeries}`,
+        'Calibre (in x lb/ft)': p.caliberInch,
+        'Masa (kg/m)': p.massKgM,
+        'Alma tw (mm)': p.tw,
+        'Ala tf (mm)': p.tf,
+        'Altura d (mm)': p.d,
+        'Ancho bf (mm)': p.bf,
+        'Área (cm2)': p.areaCm2,
+        'Ix (cm4)': p.Ix,
+        'Wx (cm3)': p.Wx,
+      }))
+    );
+    XLSX.utils.book_append_sheet(wb, ws1, 'Perfiles W y HP Gerdau');
+
+    const ws2 = XLSX.utils.json_to_sheet(
+      GERDAU_EUROPEAN_SUBSTITUTIONS.map(s => ({
+        'Perfil Europeo': s.europeanProfile,
+        'Tipo': s.type,
+        'Masa (kg/m)': s.massKgM,
+        'Altura d (mm)': s.d,
+        'Ix (cm4)': s.Ix,
+        'Equivalencias Gerdau': s.gerdauOptions.join(' / '),
+      }))
+    );
+    XLSX.utils.book_append_sheet(wb, ws2, 'Sustituciones Europeas');
+    XLSX.writeFile(wb, 'Catalogo_Gerdau_W_HP_MAR23.xlsx');
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div 
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+    >
+      <div
+        onClick={e => e.stopPropagation()}
         className={`w-full max-w-6xl max-h-[92vh] flex flex-col rounded-2xl shadow-2xl border overflow-hidden ${
           isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-900 border-slate-700 text-slate-100'
         }`}
@@ -111,14 +166,14 @@ export const GerdauCatalogModal: React.FC<GerdauCatalogModalProps> = ({
               W
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-bold">
                   Catálogo Oficial de Perfiles W y HP - Gerdau (Marzo 2023)
                 </h2>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                   isLight ? 'bg-blue-100 text-blue-800 border-blue-200' : 'bg-blue-950/80 text-blue-300 border-blue-800'
                 }`}>
-                  Folleto Oficial Guardado
+                  Datos Integrados Offline
                 </span>
               </div>
               <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
@@ -128,27 +183,41 @@ export const GerdauCatalogModal: React.FC<GerdauCatalogModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <a
-              href="/public/assets/aistudio/Folleto_Perfiles_W_Gerdau__MAR_23__62cef43f.pdf"
-              target="_blank"
-              rel="noreferrer"
-              className={`text-xs font-semibold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition-colors ${
-                isLight 
-                  ? 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300 shadow-sm' 
-                  : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-600'
-              }`}
-              title="Abrir folleto técnico PDF original de Gerdau"
+            <button
+              type="button"
+              onClick={handleExportCatalogExcel}
+              className="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+              title="Descargar catálogo completo y equivalencias en Excel"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Ver Folleto PDF</span>
-              <ExternalLink className="w-3 h-3 text-slate-400" />
-            </a>
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Exportar Excel</span>
+            </button>
+
+            {!isLocalFile && (
+              <a
+                href="/assets/aistudio/Folleto_Perfiles_W_Gerdau__MAR_23__62cef43f.pdf"
+                target="_blank"
+                rel="noreferrer"
+                className={`text-xs font-semibold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition-colors ${
+                  isLight 
+                    ? 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300 shadow-sm' 
+                    : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-600'
+                }`}
+                title="Abrir folleto técnico PDF original de Gerdau"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Ver Folleto PDF</span>
+                <ExternalLink className="w-3 h-3 text-slate-400" />
+              </a>
+            )}
 
             <button
+              type="button"
               onClick={onClose}
-              className={`p-1.5 rounded-lg transition-colors ${
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                 isLight ? 'hover:bg-slate-200 text-slate-500' : 'hover:bg-slate-800 text-slate-400'
               }`}
+              aria-label="Cerrar catálogo"
             >
               <X className="w-5 h-5" />
             </button>
