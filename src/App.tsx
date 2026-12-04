@@ -15,7 +15,7 @@ import {
   saveLastFolderSyncAt,
 } from './utils/obraStorage';
 import { readSpreadsheetFileAsText, readImageFileAsDataUrl, ScannedObraFolder } from './utils/folderScanner';
-import { PartRecord, DiameterSummary, ObraProject, FolderSyncResult } from './types';
+import { PartRecord, DiameterSummary, ObraProject, FolderSyncResult, ObraReportPreferences } from './types';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'home' | 'csv' | 'print' | 'analytics' | 'global-print'>('home');
@@ -228,6 +228,47 @@ export default function App() {
       setActiveTab('home');
     }
   };
+
+  // Rename an obra card directly from Home
+  const handleRenameObra = useCallback((obraId: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setObras(prev =>
+      prev.map(o =>
+        o.id === obraId
+          ? { ...o, name: trimmed, updatedAt: new Date().toISOString() }
+          : o
+      )
+    );
+  }, []);
+
+  // Update or clear an obra card logo directly from Home
+  const handleUpdateObraLogo = useCallback((obraId: string, logoDataUrl: string | undefined) => {
+    setObras(prev =>
+      prev.map(o =>
+        o.id === obraId
+          ? { ...o, logoDataUrl, updatedAt: new Date().toISOString() }
+          : o
+      )
+    );
+  }, []);
+
+  // Persist per-obra report preferences (omitCorrederas, excludedThicknesses)
+  const handleUpdateObraReportPreferences = useCallback((obraId: string, prefs: ObraReportPreferences) => {
+    setObras(prev =>
+      prev.map(o =>
+        o.id === obraId
+          ? {
+              ...o,
+              reportPreferences: {
+                ...o.reportPreferences,
+                ...prefs,
+              },
+            }
+          : o
+      )
+    );
+  }, []);
 
   // Sync folders from "calculadora/" (updates existing cards and creates new cards for newly detected folders)
   const handleSyncFolders = async (scannedFolders: ScannedObraFolder[]): Promise<FolderSyncResult> => {
@@ -506,6 +547,8 @@ export default function App() {
             onCreateManualObra={handleCreateManualObra}
             onDeleteObra={handleDeleteObra}
             onToggleObraStatus={handleToggleObraStatus}
+            onRenameObra={handleRenameObra}
+            onUpdateObraLogo={handleUpdateObraLogo}
             onOpenGlobalSummary={() => setActiveTab('global-print')}
             onSyncFolders={handleSyncFolders}
             onLoadSampleAsObra={handleLoadSample}
@@ -536,6 +579,7 @@ export default function App() {
 
         {activeTab === 'print' && activeObra && (
           <ResumenPerforacionesReport
+            obraId={activeObra.id}
             parts={parts}
             diameterSummary={diameterSummary}
             totalPartsCount={totalPartsCount}
@@ -543,6 +587,8 @@ export default function App() {
             headerMetadata={headerMetadata}
             obraTitle={projectName}
             obraLogoUrl={activeObra.logoDataUrl}
+            reportPreferences={activeObra.reportPreferences}
+            onUpdateReportPreferences={handleUpdateObraReportPreferences}
             theme={theme}
           />
         )}
@@ -563,10 +609,10 @@ export default function App() {
       <footer className={`print:hidden border-t py-4 text-xs text-center transition-colors ${
         theme === 'light' 
           ? 'border-slate-200 bg-white/90 text-slate-500' 
-          : 'border-slate-900 bg-slate-950/80 text-slate-500'
+          : 'border-slate-800 bg-slate-950/90 text-slate-400'
       }`}>
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span className="font-medium">CINTER S.A. - Plataforma de Análisis de Perforaciones y Planos Metalúrgicos</span>
+          <span className="font-medium">CINTER S.R.L. - Plataforma de Análisis de Perforaciones</span>
           <span>Formatos admitidos: CSV, TXT, Excel (.xlsx, .xls)</span>
         </div>
       </footer>

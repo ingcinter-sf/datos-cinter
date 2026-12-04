@@ -165,6 +165,10 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
     return Math.max(...thicknessDistribution.map(t => t.totalMeters), 1);
   }, [thicknessDistribution]);
 
+  const totalThicknessMeters = useMemo(() => {
+    return thicknessDistribution.reduce((sum, t) => sum + t.totalMeters, 0) || 1;
+  }, [thicknessDistribution]);
+
   const topDiameter = paretoData[0];
   const topProfile = profileRanking[0];
 
@@ -172,7 +176,7 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
     <div className="space-y-6 pb-12 font-sans">
       {/* Header Banner */}
       <div className={`p-6 rounded-2xl border transition-all ${
-        isLight ? 'bg-gradient-to-r from-blue-50 via-indigo-50/50 to-white border-blue-200 shadow-sm' : 'bg-slate-900 border-slate-800 shadow-md'
+        isLight ? 'bg-gradient-to-r from-blue-50 via-indigo-50/50 to-white border-blue-200 shadow-sm' : 'bg-slate-900 border-slate-700/80 shadow-md'
       }`}>
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
@@ -186,22 +190,22 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
                 Resumen Gráfico de Obra: {obraTitle}
               </h2>
             </div>
-            <p className={`text-xs mt-1.5 font-medium ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
+            <p className={`text-xs mt-1.5 font-medium ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
               Vista rápida de diámetros principales, familias de perfiles y distribución de espesores para la producción CNC.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <div className={`px-4 py-2 rounded-xl border text-center ${
-              isLight ? 'bg-white border-blue-200 text-blue-950 shadow-xs' : 'bg-slate-950 border-amber-500/30 text-amber-300'
+              isLight ? 'bg-white border-blue-200 text-blue-950 shadow-xs' : 'bg-slate-950 border-amber-500/40 text-amber-300'
             }`}>
-              <div className={`text-[10px] uppercase font-bold ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>Total Perforaciones</div>
+              <div className={`text-[10px] uppercase font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>Total Perforaciones</div>
               <div className="text-lg font-black font-mono">{totalHolesProduction.toLocaleString()}</div>
             </div>
             <div className={`px-4 py-2 rounded-xl border text-center ${
-              isLight ? 'bg-white border-slate-200 text-slate-950 shadow-xs' : 'bg-slate-950 border-slate-800 text-white'
+              isLight ? 'bg-white border-slate-200 text-slate-950 shadow-xs' : 'bg-slate-950 border-slate-700/80 text-white'
             }`}>
-              <div className={`text-[10px] uppercase font-bold ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>Piezas Totales</div>
+              <div className={`text-[10px] uppercase font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>Piezas Totales</div>
               <div className="text-lg font-black font-mono">{totalPartsCount.toLocaleString()}</div>
             </div>
           </div>
@@ -210,15 +214,15 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
 
       {/* SECCIÓN 1: DIÁMETROS PRINCIPALES (TARJETAS VISUALES) */}
       <div className={`p-6 rounded-2xl border shadow-sm ${
-        isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800 text-white'
+        isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-700/80 text-white'
       }`}>
-        <div className="mb-5 pb-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className={`mb-5 pb-3 border-b flex items-center justify-between ${isLight ? 'border-slate-200' : 'border-slate-700/80'}`}>
           <div>
             <h3 className={`text-base font-black flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
               <CircleDot className={`w-5 h-5 ${isLight ? 'text-blue-600' : 'text-amber-400'}`} />
               1. Diámetros de Perforación Frecuentes (Herramientas CNC)
             </h3>
-            <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
+            <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
               Tarjetas ordenadas por mayor demanda en la obra para preparar brocas y punzones.
             </p>
           </div>
@@ -344,31 +348,32 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
 
       {/* SECCIÓN 3: DISTRIBUCIÓN DE CARGA POR ESPESORES */}
       <div className={`p-6 rounded-2xl border shadow-sm ${
-        isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800 text-white'
+        isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-700/80 text-white'
       }`}>
-        <div className="mb-5 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className={`mb-5 pb-3 border-b ${isLight ? 'border-slate-200' : 'border-slate-700/80'}`}>
           <h3 className={`text-base font-black flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             <Ruler className={`w-5 h-5 ${isLight ? 'text-blue-600' : 'text-amber-400'}`} />
             3. Distribución de Carga por Espesores (mm)
           </h3>
-          <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
-            Comparativa visual del metraje a mecanizar agrupado por espesor nominal.
+          <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+            Comparativa visual del metraje y porcentaje de carga agrupado por espesor nominal.
           </p>
         </div>
 
         <div className="space-y-4">
           {thicknessDistribution.map((item, idx) => {
             const widthPct = Math.round((item.totalMeters / maxThicknessMeters) * 100);
+            const sharePct = ((item.totalMeters / totalThicknessMeters) * 100).toFixed(1);
             return (
               <div key={item.thickness} className={`p-4 rounded-xl border ${
-                isLight ? 'bg-slate-50 border-slate-300 shadow-xs' : 'bg-slate-950 border-slate-800'
+                isLight ? 'bg-slate-50 border-slate-300 shadow-xs' : 'bg-slate-950 border-slate-700/80'
               }`}>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 flex-wrap">
                     <span className={`text-[11px] font-black font-mono px-2 py-1 rounded-md ${
                       idx === 0
                         ? isLight ? 'bg-blue-100 text-blue-800' : 'bg-amber-500/20 text-amber-300'
-                        : isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
+                        : isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-200'
                     }`}>
                       #{idx + 1}
                     </span>
@@ -378,27 +383,33 @@ export const WorkshopAnalytics: React.FC<WorkshopAnalyticsProps> = ({
                       {item.thickness} mm
                     </div>
                     <div>
-                      <div className={`text-xs font-bold ${isLight ? 'text-slate-900' : 'text-slate-200'}`}>
+                      <div className={`text-xs font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                         Espesor Nominal ({item.distinctParts} marcas de piezas)
                       </div>
-                      <div className={`text-[11px] font-medium ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
+                      <div className={`text-[11px] font-medium ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                         {item.partsCount} piezas totales fabricadas
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs font-mono">
-                    <div className={`px-3 py-1 rounded-lg border ${isLight ? 'bg-white border-slate-300 text-slate-900 font-medium' : 'bg-slate-900 border-slate-800 text-slate-100'}`}>
-                      <span className={isLight ? 'text-slate-700 font-bold' : 'text-slate-400'}>Agujeros:</span> <strong className="font-black text-blue-700 dark:text-amber-400">{item.totalHoles.toLocaleString()}</strong>
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
+                    <div className={`px-3 py-1 rounded-lg border ${isLight ? 'bg-white border-slate-300 text-slate-900 font-medium' : 'bg-slate-900 border-slate-700 text-slate-100'}`}>
+                      <span className={isLight ? 'text-slate-700 font-bold' : 'text-slate-300'}>Agujeros:</span> <strong className={`font-black ${isLight ? 'text-blue-700' : 'text-amber-400'}`}>{item.totalHoles.toLocaleString()}</strong>
                     </div>
-                    <div className={`px-3 py-1 rounded-lg border ${isLight ? 'bg-white border-slate-300 text-slate-900 font-medium' : 'bg-slate-900 border-slate-800 text-slate-100'}`}>
-                      <span className={isLight ? 'text-slate-700 font-bold' : 'text-slate-400'}>Metros:</span> <strong className="font-black">{item.totalMeters} m</strong>
+                    <div className={`px-3 py-1 rounded-lg border flex items-center gap-1.5 ${isLight ? 'bg-white border-slate-300 text-slate-900 font-medium' : 'bg-slate-900 border-slate-700 text-slate-100'}`}>
+                      <span className={isLight ? 'text-slate-700 font-bold' : 'text-slate-300'}>Metros:</span>
+                      <strong className="font-black">{item.totalMeters} m</strong>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        isLight ? 'bg-blue-100 text-blue-800' : 'bg-amber-500/20 text-amber-300'
+                      }`}>
+                        {sharePct}%
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Friendly Visual Progress Bar */}
-                <div className={`w-full h-3.5 rounded-full overflow-hidden border ${isLight ? 'bg-slate-200 border-slate-300' : 'bg-slate-800 border-slate-700'}`}>
+                <div className={`w-full h-3.5 rounded-full overflow-hidden border ${isLight ? 'bg-slate-200 border-slate-300' : 'bg-slate-800 border-slate-600'}`}>
                   <div 
                     className={`h-full rounded-full transition-all duration-500 ${
                       isLight ? 'bg-blue-600' : 'bg-amber-400'

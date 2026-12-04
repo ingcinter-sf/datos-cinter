@@ -1015,9 +1015,24 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
     return list;
   }, [filteredParts, sortField, sortDirection]);
 
+  // Helper to compute total machining meters for a single part lot
+  const getPartTotalMeters = (part: PartRecord): number => {
+    let meters = 0;
+    for (const hole of part.holes) {
+      const th = hole.thickness || part.thickness || 0;
+      meters += (hole.countPerPiece * part.quantity * th) / 1000;
+    }
+    return Math.round(meters * 100) / 100;
+  };
+
   // Filtered summaries (reflects active filters and omit toggle)
   const activeSummaries = useMemo(() => {
     return calculateSummaries(filteredParts);
+  }, [filteredParts]);
+
+  const totalMetersProduction = useMemo(() => {
+    const total = filteredParts.reduce((sum, p) => sum + getPartTotalMeters(p), 0);
+    return Math.round(total * 100) / 100;
   }, [filteredParts]);
 
   // Paginated parts
@@ -1328,14 +1343,14 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
       {/* KPI Production Summary Cards (Dynamically reflects filters and omit toggle) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className={`p-4 rounded-xl border ${
-          isLight ? 'bg-white border-slate-200 shadow-sm text-slate-800' : 'bg-slate-900 border-slate-800'
+          isLight ? 'bg-white border-slate-200 shadow-sm text-slate-800' : 'bg-slate-900 border-slate-700/80'
         }`}>
-          <div className={`text-xs font-medium mb-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Total Piezas a Fabricar</div>
+          <div className={`text-xs font-medium mb-1 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>Total Piezas a Fabricar</div>
           <div className={`text-2xl sm:text-3xl font-black font-mono flex items-baseline gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             {activeSummaries.totalPartsCount.toLocaleString()}
-            <span className={`text-xs font-semibold font-sans ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>unidades</span>
+            <span className={`text-xs font-semibold font-sans ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>unidades</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className={`text-[11px] mt-1 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
             En {filteredParts.length} marcas {omitNoHoles && countNoHoles > 0 ? `(${countNoHoles} lisas omitidas)` : ''}
           </div>
         </div>
@@ -1343,7 +1358,7 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
         <div className={`p-4 rounded-xl border ${
           isLight 
             ? 'bg-blue-50/70 border-blue-200 shadow-sm text-blue-950' 
-            : 'bg-slate-900 border-amber-500/30 bg-amber-500/[0.03]'
+            : 'bg-slate-900 border-amber-500/40 bg-amber-500/[0.04]'
         }`}>
           <div className={`text-xs font-bold mb-1 flex items-center gap-1.5 ${isLight ? 'text-blue-800' : 'text-amber-400'}`}>
             <Wrench className="w-3.5 h-3.5" />
@@ -1353,33 +1368,33 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
             {activeSummaries.totalHolesProduction.toLocaleString()}
             <span className={`text-xs font-semibold font-sans ${isLight ? 'text-blue-700' : 'text-amber-400'}`}>agujeros</span>
           </div>
-          <div className={`text-[11px] mt-1 ${isLight ? 'text-blue-800/70' : 'text-slate-400'}`}>
-            Análisis de producción activo
+          <div className={`text-[11px] font-mono font-semibold mt-1 ${isLight ? 'text-blue-800/80' : 'text-emerald-300'}`}>
+            {totalMetersProduction.toFixed(2)} m lineales a mecanizar
           </div>
         </div>
 
         <div className={`p-4 rounded-xl border ${
-          isLight ? 'bg-white border-slate-200 shadow-sm text-slate-800' : 'bg-slate-900 border-slate-800'
+          isLight ? 'bg-white border-slate-200 shadow-sm text-slate-800' : 'bg-slate-900 border-slate-700/80'
         }`}>
-          <div className={`text-xs font-medium mb-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Diámetros Requeridos</div>
+          <div className={`text-xs font-medium mb-1 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>Diámetros Requeridos</div>
           <div className={`text-2xl sm:text-3xl font-black font-mono flex items-baseline gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             {activeSummaries.diameterSummary.length}
-            <span className={`text-xs font-semibold font-sans ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>medidas</span>
+            <span className={`text-xs font-semibold font-sans ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>medidas</span>
           </div>
-          <div className={`text-[11px] mt-1 font-mono truncate ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+          <div className={`text-[11px] mt-1 font-mono truncate ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
             {activeSummaries.diameterSummary.map(d => `Ø${d.diameter}`).join(', ') || 'Sin perforaciones'}
           </div>
         </div>
 
         <div className={`p-4 rounded-xl border ${
-          isLight ? 'bg-white border-slate-200 shadow-sm text-slate-800' : 'bg-slate-900 border-slate-800'
+          isLight ? 'bg-white border-slate-200 shadow-sm text-slate-800' : 'bg-slate-900 border-slate-700/80'
         }`}>
-          <div className={`text-xs font-medium mb-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Promedio por Pieza</div>
+          <div className={`text-xs font-medium mb-1 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>Promedio por Pieza</div>
           <div className={`text-2xl sm:text-3xl font-black font-mono flex items-baseline gap-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             {activeSummaries.totalPartsCount > 0 ? (activeSummaries.totalHolesProduction / activeSummaries.totalPartsCount).toFixed(1) : '0'}
-            <span className={`text-xs font-semibold font-sans ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>agujeros / pza</span>
+            <span className={`text-xs font-semibold font-sans ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>agujeros / pza</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className={`text-[11px] mt-1 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
             Densidad de mecanizado activo
           </div>
         </div>
@@ -1387,7 +1402,7 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
 
       {/* FILTERS & SEARCH CONTROL PANEL */}
       <div className={`border rounded-xl p-4 shadow-sm space-y-3 ${
-        isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-900 border-slate-800 text-slate-100'
+        isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-900 border-slate-700/80 text-slate-100'
       }`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className={`text-xs font-bold flex items-center gap-1.5 uppercase tracking-wide ${
@@ -1554,11 +1569,11 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
 
       {/* MAIN CONSOLIDATED METALLURGY TABLE */}
       <div className={`border rounded-xl p-5 shadow-sm space-y-4 ${
-        isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-900 border-slate-800 text-slate-100'
+        isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-900 border-slate-700/80 text-slate-100'
       }`}>
         {/* Table Title & Action Bar */}
         <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
-          isLight ? 'border-slate-200' : 'border-slate-800'
+          isLight ? 'border-slate-200' : 'border-slate-700/80'
         }`}>
           <div>
             <h3 className={`text-base font-bold flex items-center gap-2 ${
@@ -1567,7 +1582,7 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
               <FileSpreadsheet className={`w-5 h-5 ${isLight ? 'text-blue-600' : 'text-amber-400'}`} />
               Planilla Consolidada de Piezas, Diámetros y Perforaciones
             </h3>
-            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
               Mostrando {sortedParts.length} piezas resultantes (haz clic en las cabeceras para ordenar).
             </p>
           </div>
@@ -1662,12 +1677,14 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
           </div>
         </div>
 
-        {/* Master Table with Clickable Sort Headers */}
-        <div className={`overflow-x-auto border rounded-lg ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
-          <table className="w-full text-left text-xs">
-            <thead>
+        {/* Master Table with Sticky Header & Clickable Sort Headers */}
+        <div className={`overflow-auto max-h-[72vh] border rounded-lg ${isLight ? 'border-slate-200' : 'border-slate-700/80'}`}>
+          <table className="w-full text-left text-xs border-collapse">
+            <thead className="sticky top-0 z-20">
               <tr className={`font-bold border-b text-[11px] uppercase tracking-wider select-none ${
-                isLight ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-slate-950 text-slate-300 border-slate-800'
+                isLight
+                  ? 'bg-slate-100 text-slate-700 border-slate-300 shadow-[0_1px_0_0_rgba(203,213,225,0.9)]'
+                  : 'bg-slate-950 text-slate-200 border-slate-700 shadow-[0_1px_0_0_rgba(51,65,85,0.9)]'
               }`}>
                 {/* Sortable: Marca / Pieza */}
                 <th
@@ -1761,11 +1778,15 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
               </tr>
             </thead>
             <tbody className={`font-mono divide-y ${
-              isLight ? 'divide-slate-200' : 'divide-slate-800/80'
+              isLight ? 'divide-slate-200' : 'divide-slate-700/80'
             }`}>
-              {paginatedParts.map(part => (
+              {paginatedParts.map((part, idx) => {
+                const partTotalMeters = getPartTotalMeters(part);
+                return (
                 <tr key={part.id} className={`transition-colors group ${
-                  isLight ? 'hover:bg-blue-50/40' : 'hover:bg-slate-800/30'
+                  idx % 2 === 0
+                    ? isLight ? 'bg-white hover:bg-blue-50/50' : 'bg-slate-900 hover:bg-slate-800/70'
+                    : isLight ? 'bg-slate-50/85 hover:bg-blue-50/60' : 'bg-slate-950/70 hover:bg-slate-800/80'
                 }`}>
                   {/* Marca / Pieza */}
                   <td className={`py-3.5 px-3 font-bold text-sm align-top ${
@@ -2138,17 +2159,25 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
                     )}
                   </td>
 
-                  {/* Total Agujeros Lote */}
+                  {/* Total Agujeros Lote + Metros */}
                   <td className="py-3.5 px-3 text-right align-top">
                     <div className={`text-base font-black ${isLight ? 'text-blue-700' : 'text-amber-300'}`}>
                       {part.totalHolesAllPieces.toLocaleString()}{' '}
-                      <span className={`text-[10px] font-sans font-normal ${isLight ? 'text-blue-600/80' : 'text-amber-400/80'}`}>perforaciones</span>
+                      <span className={`text-[10px] font-sans font-normal ${isLight ? 'text-blue-600/80' : 'text-amber-300/90'}`}>perforaciones</span>
                     </div>
-                    <div className={`text-[10px] font-sans ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                    <div className={`text-[10px] font-sans ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
                       ({part.quantity} pzas × {part.totalHolesPerPiece} ag.)
                     </div>
+                    <div className={`mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${
+                      isLight
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-emerald-950/70 border-emerald-700/70 text-emerald-300'
+                    }`} title="Metros lineales totales a mecanizar para este lote">
+                      <span>{partTotalMeters.toFixed(2)} m</span>
+                      <span className="font-sans font-normal text-[10px] opacity-85">mec.</span>
+                    </div>
                     {part.isDualThickness && (
-                      <div className="mt-1 pt-1 border-t border-slate-200 dark:border-slate-800 text-[10px] font-sans space-y-0.5">
+                      <div className="mt-1.5 pt-1 border-t border-slate-200 dark:border-slate-700 text-[10px] font-sans space-y-0.5">
                         {(() => {
                           const webT = part.webThickness || Math.min(part.thickness, part.flangeThickness || part.thickness);
                           const flangeT = part.flangeThickness || Math.max(part.thickness, part.webThickness || part.thickness);
@@ -2212,7 +2241,8 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
                     )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
 
               {parts.length === 0 ? (
                 <tr>
@@ -2278,12 +2308,17 @@ export const CsvAnalyzer: React.FC<CsvAnalyzerProps> = ({
                       ))}
                     </div>
                   </td>
-                  <td className={`py-4 px-3 text-right text-xs font-sans ${isLight ? 'text-blue-200' : 'text-slate-400'}`}>
+                  <td className={`py-4 px-3 text-right text-xs font-sans ${isLight ? 'text-blue-200' : 'text-slate-300'}`}>
                     Gran Total:
                   </td>
-                  <td className={`py-4 px-3 text-right font-black text-lg ${isLight ? 'text-amber-300' : 'text-amber-300'}`}>
-                    {activeSummaries.totalHolesProduction.toLocaleString()}{' '}
-                    <span className="text-xs font-sans text-amber-200 font-semibold">agujeros</span>
+                  <td className="py-4 px-3 text-right">
+                    <div className="font-black text-lg text-amber-300">
+                      {activeSummaries.totalHolesProduction.toLocaleString()}{' '}
+                      <span className="text-xs font-sans text-amber-200 font-semibold">agujeros</span>
+                    </div>
+                    <div className={`text-xs font-mono font-bold mt-0.5 ${isLight ? 'text-emerald-200' : 'text-emerald-300'}`}>
+                      {totalMetersProduction.toFixed(2)} m totales
+                    </div>
                   </td>
                   <td></td>
                 </tr>

@@ -157,6 +157,11 @@ export interface BlueprintAnalysisResult {
   confidenceScore?: number;
 }
 
+export interface ObraReportPreferences {
+  omitCorrederas?: boolean;
+  excludedThicknesses?: string[];
+}
+
 export interface ObraProject {
   id: string;
   name: string;
@@ -169,6 +174,7 @@ export interface ObraProject {
   loadedFiles: string[];
   updatedAt: string;
   sourceType: 'folder' | 'manual';
+  reportPreferences?: ObraReportPreferences;
 }
 
 export interface FolderSyncResult {

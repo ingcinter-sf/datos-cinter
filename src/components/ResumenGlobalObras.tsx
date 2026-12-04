@@ -254,7 +254,7 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
         className={`print:hidden rounded-xl px-4 py-3 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 border transition-colors ${
           isLight
             ? 'bg-white border-slate-200 shadow-sm'
-            : 'bg-slate-900 border-slate-800 shadow-sm'
+            : 'bg-slate-900 border-slate-700/80 shadow-sm'
         }`}
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -730,7 +730,7 @@ export const ResumenGlobalObras: React.FC<ResumenGlobalObrasProps> = ({
 
         {/* Footer */}
         <div className="mt-5 pt-3 border-t border-slate-200 text-[10px] text-slate-600 flex flex-col sm:flex-row justify-between items-center gap-1">
-          <span>CINTER S.A. · Resumen General Consolidado de Obras</span>
+          <span>CINTER S.R.L. · Resumen General Consolidado de Obras</span>
           <span>Fecha de emisión: {currentDate}</span>
         </div>
       </div>

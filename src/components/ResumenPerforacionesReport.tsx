@@ -14,11 +14,12 @@ import {
   RotateCcw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { PartRecord, DiameterSummary } from '../types';
+import { PartRecord, DiameterSummary, ObraReportPreferences } from '../types';
 import { buildThicknessMatrix, exportPartsToReimportableCsv, exportThicknessMatrixToCsv } from '../utils/csvParser';
 import defaultLogo from '@/public/assets/aistudio/ImagotipoV_06__1__39317061.png';
 
 interface ResumenPerforacionesReportProps {
+  obraId?: string;
   parts: PartRecord[];
   diameterSummary: DiameterSummary[];
   totalPartsCount: number;
@@ -26,26 +27,32 @@ interface ResumenPerforacionesReportProps {
   headerMetadata: string[];
   obraTitle: string;
   obraLogoUrl?: string;
+  reportPreferences?: ObraReportPreferences;
+  onUpdateReportPreferences?: (obraId: string, prefs: ObraReportPreferences) => void;
   theme?: 'light' | 'dark';
 }
 
 export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProps> = ({
+  obraId,
   parts,
   totalPartsCount,
   obraTitle = 'VMC',
   obraLogoUrl,
+  reportPreferences,
+  onUpdateReportPreferences,
   theme = 'light',
 }) => {
-  const [omitCorrederas, setOmitCorrederas] = useState(false);
-  const [excludedThicknesses, setExcludedThicknesses] = useState<string[]>([]);
+  const [omitCorrederas, setOmitCorrederas] = useState<boolean>(() => Boolean(reportPreferences?.omitCorrederas));
+  const [excludedThicknesses, setExcludedThicknesses] = useState<string[]>(() => reportPreferences?.excludedThicknesses || []);
   const [showThicknessMenu, setShowThicknessMenu] = useState(false);
   const [includeAnalytics, setIncludeAnalytics] = useState(false);
   const [showObraLogo, setShowObraLogo] = useState(true);
   const thicknessMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setExcludedThicknesses([]);
-  }, [obraTitle]);
+    setOmitCorrederas(Boolean(reportPreferences?.omitCorrederas));
+    setExcludedThicknesses(reportPreferences?.excludedThicknesses || []);
+  }, [obraId]);
 
   useEffect(() => {
     if (!showThicknessMenu) return;
@@ -74,10 +81,28 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
     }));
   }, [parts, omitCorrederas]);
 
+  const handleOmitCorrederasChange = (checked: boolean) => {
+    setOmitCorrederas(checked);
+    if (obraId && onUpdateReportPreferences) {
+      onUpdateReportPreferences(obraId, { omitCorrederas: checked, excludedThicknesses });
+    }
+  };
+
   const toggleExcludedThickness = (key: string) => {
-    setExcludedThicknesses(prev =>
-      prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]
-    );
+    setExcludedThicknesses(prev => {
+      const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+      if (obraId && onUpdateReportPreferences) {
+        onUpdateReportPreferences(obraId, { omitCorrederas, excludedThicknesses: next });
+      }
+      return next;
+    });
+  };
+
+  const resetExcludedThicknesses = () => {
+    setExcludedThicknesses([]);
+    if (obraId && onUpdateReportPreferences) {
+      onUpdateReportPreferences(obraId, { omitCorrederas, excludedThicknesses: [] });
+    }
   };
 
   // Parts filtered by excluded thicknesses
@@ -293,8 +318,9 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
       .sort((a, b) => (b.totalMeters - a.totalMeters) || (b.totalHoles - a.totalHoles) || (a.thickness - b.thickness));
 
     const maxThicknessMeters = Math.max(...thicknessDistribution.map(t => t.totalMeters), 1);
+    const totalThicknessMeters = thicknessDistribution.reduce((sum, t) => sum + t.totalMeters, 0) || 1;
 
-    return { paretoData, profileRanking, thicknessDistribution, maxThicknessMeters };
+    return { paretoData, profileRanking, thicknessDistribution, maxThicknessMeters, totalThicknessMeters };
   }, [visibleParts, omitCorrederas]);
 
   const handlePrint = () => {
@@ -408,7 +434,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
       <div className={`print:hidden rounded-xl px-4 py-3 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 border transition-colors ${
         isLight 
           ? 'bg-white border-slate-200 shadow-sm' 
-          : 'bg-slate-900 border-slate-800 shadow-sm'
+          : 'bg-slate-900 border-slate-700/80 shadow-sm'
       }`}>
         <div className="flex flex-wrap items-center gap-2">
           {/* Checkbox Omitir Correderas */}
@@ -416,15 +442,15 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
             omitCorrederas
               ? isLight
                 ? 'bg-purple-50 border-purple-300 text-purple-900'
-                : 'bg-purple-500/15 border-purple-500/40 text-purple-200'
+                : 'bg-purple-500/20 border-purple-500/50 text-purple-200'
               : isLight 
               ? 'bg-slate-50 border-slate-300 hover:border-blue-400 text-slate-700' 
-              : 'bg-slate-950 border-slate-800 hover:border-amber-500/40 text-slate-200'
+              : 'bg-slate-950 border-slate-700 hover:border-amber-500/50 text-slate-200'
           }`}>
             <input
               type="checkbox"
               checked={omitCorrederas}
-              onChange={e => setOmitCorrederas(e.target.checked)}
+              onChange={e => handleOmitCorrederasChange(e.target.checked)}
               className={isLight ? 'accent-purple-600 w-3.5 h-3.5 rounded cursor-pointer' : 'accent-purple-400 w-3.5 h-3.5 rounded cursor-pointer'}
             />
             <span className="flex items-center gap-1.5">
@@ -487,7 +513,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                     {excludedThicknesses.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setExcludedThicknesses([])}
+                        onClick={resetExcludedThicknesses}
                         className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold cursor-pointer ${
                           isLight
                             ? 'hover:bg-blue-50 text-blue-700'
@@ -731,8 +757,8 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                   <th className="p-2 text-right border-r border-blue-800 bg-blue-950/80 w-28">
                     Total Agujeros
                   </th>
-                  <th className="p-2 text-right bg-blue-800 text-white font-black w-32">
-                    Metros (m)
+                  <th className="p-2 text-right bg-blue-800 text-white font-black w-36">
+                    Metros (% Carga)
                   </th>
                 </tr>
               </thead>
@@ -746,7 +772,11 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                     </td>
                   </tr>
                 ) : (
-                  matrixData.matrixRows.map((row, idx) => (
+                  matrixData.matrixRows.map((row, idx) => {
+                    const loadPct = matrixData.grandTotalMeters > 0
+                      ? (row.totalMetersInThickness / matrixData.grandTotalMeters) * 100
+                      : 0;
+                    return (
                     <tr key={row.thickness} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}>
                       {/* Espesor Label */}
                       <td className="p-2 font-bold text-slate-900 border-r border-slate-300 bg-slate-100/70 font-sans">
@@ -776,12 +806,16 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                         {row.totalHolesInThickness.toLocaleString()}
                       </td>
 
-                      {/* Row Total Meters */}
+                      {/* Row Total Meters + Load % */}
                       <td className="p-2 text-right font-black text-blue-800 bg-blue-50/60">
-                        {row.totalMetersInThickness.toFixed(2)} m
+                        <div>{row.totalMetersInThickness.toFixed(2)} m</div>
+                        <div className="text-[10px] font-semibold text-blue-700/90">
+                          {loadPct.toFixed(1)}%
+                        </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
 
@@ -978,6 +1012,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
               <div className="space-y-2">
                 {analyticsData.thicknessDistribution.map((item, idx) => {
                   const widthPct = Math.round((item.totalMeters / analyticsData.maxThicknessMeters) * 100);
+                  const sharePct = ((item.totalMeters / analyticsData.totalThicknessMeters) * 100).toFixed(1);
                   return (
                     <div key={item.thickness} className="p-2.5 rounded-lg border border-slate-300 bg-slate-50">
                       <div className="flex items-center justify-between gap-2 mb-1.5 text-[11px]">
@@ -996,7 +1031,10 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
                         </div>
                         <div className="flex items-center gap-3 font-mono text-slate-900">
                           <span>Agujeros: <strong className="text-blue-800">{item.totalHoles.toLocaleString()}</strong></span>
-                          <span>Metros: <strong>{item.totalMeters} m</strong></span>
+                          <span>
+                            Metros: <strong>{item.totalMeters} m</strong>{' '}
+                            <span className="text-blue-700 font-bold">({sharePct}%)</span>
+                          </span>
                         </div>
                       </div>
                       <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden border border-slate-300">
@@ -1012,7 +1050,7 @@ export const ResumenPerforacionesReport: React.FC<ResumenPerforacionesReportProp
 
         {/* Note / Document Footer (No signature boxes as requested by user) */}
         <div className="mt-4 pt-3 border-t border-slate-200 text-[10px] text-slate-500 text-center flex flex-col sm:flex-row justify-between items-center gap-1">
-          <span>CINTER S.A. · Documento de Análisis de Perforaciones emitido automáticamente · Obra: {obraTitle}</span>
+          <span>CINTER S.R.L. · Documento de Análisis de Perforaciones emitido automáticamente · Obra: {obraTitle}</span>
           <span>Fecha de emisión: {currentDate}</span>
         </div>
       </div>
