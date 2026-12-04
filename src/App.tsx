@@ -242,17 +242,6 @@ export default function App() {
     );
   }, []);
 
-  // Update or clear an obra card logo directly from Home
-  const handleUpdateObraLogo = useCallback((obraId: string, logoDataUrl: string | undefined) => {
-    setObras(prev =>
-      prev.map(o =>
-        o.id === obraId
-          ? { ...o, logoDataUrl, updatedAt: new Date().toISOString() }
-          : o
-      )
-    );
-  }, []);
-
   // Persist per-obra report preferences (omitCorrederas, excludedThicknesses)
   const handleUpdateObraReportPreferences = useCallback((obraId: string, prefs: ObraReportPreferences) => {
     setObras(prev =>
@@ -548,7 +537,6 @@ export default function App() {
             onDeleteObra={handleDeleteObra}
             onToggleObraStatus={handleToggleObraStatus}
             onRenameObra={handleRenameObra}
-            onUpdateObraLogo={handleUpdateObraLogo}
             onOpenGlobalSummary={() => setActiveTab('global-print')}
             onSyncFolders={handleSyncFolders}
             onLoadSampleAsObra={handleLoadSample}

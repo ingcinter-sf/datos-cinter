@@ -21,13 +21,12 @@ import {
   Clock,
   Pencil,
   Check,
-  ImagePlus,
   ChevronDown,
   ChevronUp,
   ArrowUpDown
 } from 'lucide-react';
 import { ObraProject, FolderSyncResult } from '../types';
-import { groupDirectoryInputFiles, scanDroppedItems, readImageFileAsDataUrl, ScannedObraFolder } from '../utils/folderScanner';
+import { groupDirectoryInputFiles, scanDroppedItems, ScannedObraFolder } from '../utils/folderScanner';
 
 interface ObrasHomeProps {
   obras: ObraProject[];
@@ -37,7 +36,6 @@ interface ObrasHomeProps {
   onDeleteObra: (obraId: string) => void;
   onToggleObraStatus: (obraId: string) => void;
   onRenameObra: (obraId: string, newName: string) => void;
-  onUpdateObraLogo: (obraId: string, logoDataUrl: string | undefined) => void;
   onOpenGlobalSummary: () => void;
   onSyncFolders: (scannedFolders: ScannedObraFolder[]) => Promise<FolderSyncResult>;
   onLoadSampleAsObra: (type: 'vmc' | 'n29000') => void;
@@ -56,7 +54,6 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
   onDeleteObra,
   onToggleObraStatus,
   onRenameObra,
-  onUpdateObraLogo,
   onOpenGlobalSummary,
   onSyncFolders,
   onLoadSampleAsObra,
@@ -68,7 +65,6 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
 }) => {
   const isLight = theme === 'light';
   const dirInputRef = useRef<HTMLInputElement>(null);
-  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const formattedLastSync = useMemo(() => {
     if (!lastFolderSyncAt) return 'Sin sincronizar aún desde carpeta';
@@ -97,7 +93,6 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingObraId, setEditingObraId] = useState<string | null>(null);
   const [editingObraName, setEditingObraName] = useState('');
-  const [pendingLogoObraId, setPendingLogoObraId] = useState<string | null>(null);
 
   const handleDirectorySelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -152,22 +147,6 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
     onCreateManualObra(trimmed);
     setNewObraName('');
     setShowNewObraInput(false);
-  };
-
-  const handleLogoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    const targetId = pendingLogoObraId;
-    if (logoInputRef.current) {
-      logoInputRef.current.value = '';
-    }
-    setPendingLogoObraId(null);
-    if (!file || !targetId) return;
-    try {
-      const dataUrl = await readImageFileAsDataUrl(file);
-      onUpdateObraLogo(targetId, dataUrl);
-    } catch (err) {
-      console.error('Error leyendo imagen de logo de obra:', err);
-    }
   };
 
   const handleSaveRename = (obraId: string) => {
@@ -268,15 +247,6 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
         multiple
         {...({ webkitdirectory: '', directory: '' } as any)}
         onChange={handleDirectorySelect}
-        className="hidden"
-      />
-
-      {/* Hidden Obra Logo Image Input */}
-      <input
-        ref={logoInputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
-        onChange={handleLogoFileSelected}
         className="hidden"
       />
 
@@ -856,66 +826,32 @@ export const ObrasHome: React.FC<ObrasHomeProps> = ({
                     )}
                   </div>
 
-                  {/* Obra Logo + Title with Inline Rename & Logo Upload */}
+                  {/* Obra Logo + Title with Inline Rename */}
                   <div
                     onClick={() => {
                       if (!isEditingThisName) onSelectObra(obra.id, 'csv');
                     }}
                     className={`flex items-center gap-3 mb-4 group ${isEditingThisName ? '' : 'cursor-pointer'}`}
                   >
-                    {/* Logo tile + hover upload/clear controls */}
-                    <div className="relative shrink-0 group/logo">
-                      {obra.logoDataUrl ? (
-                        <div className={`w-14 h-14 rounded-xl border p-1.5 flex items-center justify-center bg-white overflow-hidden transition-transform group-hover:scale-105 ${
-                          isLight ? 'border-slate-200 shadow-xs' : 'border-slate-600 shadow-sm'
-                        }`}>
-                          <img
-                            src={obra.logoDataUrl}
-                            alt={`Logo ${obra.name}`}
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                      ) : (
-                        <div className={`w-12 h-12 rounded-xl border flex items-center justify-center ${
-                          isLight
-                            ? 'bg-blue-50 border-blue-200 text-blue-600'
-                            : 'bg-slate-950 border-slate-700 text-amber-400'
-                        }`}>
-                          <FolderOpen className="w-5 h-5" />
-                        </div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPendingLogoObraId(obra.id);
-                          logoInputRef.current?.click();
-                        }}
-                        title={obra.logoDataUrl ? 'Cambiar logo de obra' : 'Cargar logo de obra'}
-                        className={`absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-lg border flex items-center justify-center shadow-sm transition-all cursor-pointer opacity-85 hover:opacity-100 ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
-                            : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700 hover:text-amber-300'
-                        }`}
-                      >
-                        <ImagePlus className="w-3 h-3" />
-                      </button>
-
-                      {obra.logoDataUrl && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onUpdateObraLogo(obra.id, undefined);
-                          }}
-                          title="Quitar logo de obra"
-                          className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center opacity-0 group-hover/logo:opacity-100 transition-opacity cursor-pointer shadow-xs"
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      )}
-                    </div>
+                    {obra.logoDataUrl ? (
+                      <div className={`w-14 h-14 rounded-xl border p-1.5 flex items-center justify-center shrink-0 bg-white overflow-hidden transition-transform group-hover:scale-105 ${
+                        isLight ? 'border-slate-200 shadow-xs' : 'border-slate-600 shadow-sm'
+                      }`}>
+                        <img
+                          src={obra.logoDataUrl}
+                          alt={`Logo ${obra.name}`}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isLight
+                          ? 'bg-blue-50 border-blue-200 text-blue-600'
+                          : 'bg-slate-950 border-slate-700 text-amber-400'
+                      }`}>
+                        <FolderOpen className="w-5 h-5" />
+                      </div>
+                    )}
 
                     <div className="min-w-0 flex-1">
                       {isEditingThisName ? (
